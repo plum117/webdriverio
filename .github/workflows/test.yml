@@ -143,6 +143,9 @@ jobs:
     name: Unit Tests
     needs: [changes, build_core, static_code_analysis]
     if: needs.changes.outputs.run-all == 'true' || needs.changes.outputs.code == 'true' || needs.changes.outputs.component == 'true' || needs.changes.outputs.session == 'true' || needs.changes.outputs.display_server == 'true'
+    permissions:
+      contents: read
+      actions: write
     uses: ./.github/workflows/test-unit.yml
     with:
       full_matrix: ${{ needs.changes.outputs.run-all == 'true' }}
@@ -151,6 +154,9 @@ jobs:
     name: Smoke Tests
     needs: [changes, build_core, static_code_analysis]
     if: needs.changes.outputs.run-all == 'true' || needs.changes.outputs.code == 'true'
+    permissions:
+      contents: read
+      actions: write
     uses: ./.github/workflows/test-smoke.yml
     with:
       full_matrix: ${{ needs.changes.outputs.run-all == 'true' }}
@@ -159,6 +165,9 @@ jobs:
     name: Component Tests
     needs: [changes, build_core, static_code_analysis]
     if: needs.changes.outputs.run-all == 'true' || needs.changes.outputs.component == 'true'
+    permissions:
+      contents: read
+      actions: write
     uses: ./.github/workflows/test-component.yml
     with:
       full_matrix: ${{ needs.changes.outputs.run-all == 'true' }}
@@ -170,6 +179,9 @@ jobs:
     name: Session E2E Tests
     needs: [changes, build_core, static_code_analysis]
     if: needs.changes.outputs.run-all == 'true' || needs.changes.outputs.session == 'true'
+    permissions:
+      contents: read
+      actions: write
     uses: ./.github/workflows/test-session.yml
 
   launch_tests:
