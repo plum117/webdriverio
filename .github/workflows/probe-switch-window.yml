@@ -1,0 +1,50 @@
+name: Probe switchToWindow (Windows)
+
+on:
+  push:
+    branches: [probe/switch-window-windows]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+    permissions:
+      contents: read
+      packages: read
+
+  probe:
+    needs: build
+    name: Probe (Chrome ${{ matrix.chrome }}, run ${{ matrix.run }})
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        chrome: ['stable', '158']
+        run: [1, 2, 3, 4, 5, 6, 7, 8]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/workflows/actions/get-core-dependencies
+      - uses: ./.github/workflows/actions/download-archive
+        with:
+          name: webdriverio
+          path: .
+          filename: webdriverio-build.zip
+      - name: Move Mouse Cursor Away
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen
+          [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point($screen.Bounds.Left, ($screen.Bounds.Bottom - 1))
+      - name: Testrunner e2e (wdio.conf.ts)
+        shell: bash
+        env:
+          PROBE_CHROME: ${{ matrix.chrome }}
+        run: cd e2e && pnpm exec wdio run ./wdio/wdio.conf.ts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: probe-logs-${{ matrix.chrome }}-${{ matrix.run }}
+          path: e2e/wdio/*.log

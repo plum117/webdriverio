@@ -32,7 +32,7 @@ export const config: WebdriverIO.Config = {
      */
     capabilities: [{
         browserName: 'chrome',
-        browserVersion: 'stable',
+        browserVersion: process.env.PROBE_CHROME || 'stable',
         'goog:chromeOptions': {
             args: [
                 'disable-infobars',

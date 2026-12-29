@@ -853,10 +853,21 @@ describe('main suite 1', () => {
             // the click returns before the new tab has a window handle
             await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 2)
             const handles = await browser.getWindowHandles()
+            const tree = async () => (await browser.browsingContextGetTree({})).contexts.map((c) => `${c.context}=${c.url}`).join(' | ')
+            console.log(`[PROBE] handles=${handles.join(',')} before=${await browser.getWindowHandle()} tree=${await tree()}`)
             await browser.switchToWindow(handles[1])
+            console.log(`[PROBE] after switch: classic handle=${await browser.getWindowHandle()} url=${await browser.getUrl()} tree=${await tree()}`)
 
-            // Verify element text to ensure the browsing context has changed and can interact with elements
-            await expect($('.page')).toHaveText('Second page!')
+            try {
+                // Verify element text to ensure the browsing context has changed and can interact with elements
+                await expect($('.page')).toHaveText('Second page!')
+                console.log('[PROBE] PASS')
+            } catch (err) {
+                const el = await $('.page')
+                console.log(`[PROBE] FAIL exists=${await el.isExisting()} elementId=${el.elementId} classic handle=${await browser.getWindowHandle()} url=${await browser.getUrl()} tree=${await tree()}`)
+                console.log(`[PROBE] FAIL executeUrl=${await browser.execute(() => location.href)} text=${await browser.execute(() => document.querySelector('.page')?.textContent?.trim())}`)
+                throw err
+            }
         })
 
         it('should see that content is no longer displayed when window is closed', async () => {
