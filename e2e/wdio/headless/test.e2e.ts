@@ -846,6 +846,14 @@ describe('main suite 1', () => {
         })
 
         it('Should update BiDi browsingContext when performing switchToWindow in WebDriver Classic', async () => {
+            const t0 = Date.now()
+            const onCommand = (e: { command: string, body: unknown }) => console.log(`[PROBE] +${Date.now() - t0} command ${e.command} ${JSON.stringify(e.body)?.slice(0, 160)}`)
+            const onResult = (e: { command: string, result: unknown }) => console.log(`[PROBE] +${Date.now() - t0} result ${e.command} ${JSON.stringify(e.result)?.slice(0, 160)}`)
+            const onBidi = (e: { method: string, params: unknown }) => console.log(`[PROBE] +${Date.now() - t0} bidi ${e.method} ${JSON.stringify(e.params)?.slice(0, 200)}`)
+            browser.on('command', onCommand)
+            browser.on('result', onResult)
+            browser.on('bidiCommand', onBidi)
+            try {
             await closeAllWindowsButFirst()
             await browser.url('https://guinea-pig.webdriver.io/')
             await $('#newWindow').click()
@@ -853,20 +861,22 @@ describe('main suite 1', () => {
             // the click returns before the new tab has a window handle
             await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 2)
             const handles = await browser.getWindowHandles()
-            const tree = async () => (await browser.browsingContextGetTree({})).contexts.map((c) => `${c.context}=${c.url}`).join(' | ')
-            console.log(`[PROBE] handles=${handles.join(',')} before=${await browser.getWindowHandle()} tree=${await tree()}`)
             await browser.switchToWindow(handles[1])
-            console.log(`[PROBE] after switch: classic handle=${await browser.getWindowHandle()} url=${await browser.getUrl()} tree=${await tree()}`)
 
-            try {
-                // Verify element text to ensure the browsing context has changed and can interact with elements
-                await expect($('.page')).toHaveText('Second page!')
-                console.log('[PROBE] PASS')
+            // Verify element text to ensure the browsing context has changed and can interact with elements
+            await expect($('.page')).toHaveText('Second page!')
+            console.log('[PROBE] PASS')
             } catch (err) {
-                const el = await $('.page')
-                console.log(`[PROBE] FAIL exists=${await el.isExisting()} elementId=${el.elementId} classic handle=${await browser.getWindowHandle()} url=${await browser.getUrl()} tree=${await tree()}`)
-                console.log(`[PROBE] FAIL executeUrl=${await browser.execute(() => location.href)} text=${await browser.execute(() => document.querySelector('.page')?.textContent?.trim())}`)
+                browser.off('command', onCommand)
+                browser.off('result', onResult)
+                browser.off('bidiCommand', onBidi)
+                console.log(`[PROBE] FAIL handles=${(await browser.getWindowHandles()).join(',')} classic=${await browser.getWindowHandle()} classicUrl=${await browser.getUrl()} bidiUrl=${await browser.execute(() => location.href)}`)
+                console.log(`[PROBE] FAIL tree=${(await browser.browsingContextGetTree({})).contexts.map((c) => `${c.context}=${c.url}`).join(' | ')}`)
                 throw err
+            } finally {
+                browser.off('command', onCommand)
+                browser.off('result', onResult)
+                browser.off('bidiCommand', onBidi)
             }
         })
 
