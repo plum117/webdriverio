@@ -33,6 +33,7 @@ export const config: WebdriverIO.Config = {
     capabilities: [{
         browserName: 'chrome',
         browserVersion: process.env.PROBE_CHROME || 'stable',
+        ...(process.env.PROBE_MAPPER ? { 'wdio:chromedriverOptions': { bidiMapperPath: process.env.PROBE_MAPPER } } : {}),
         'goog:chromeOptions': {
             args: [
                 'disable-infobars',

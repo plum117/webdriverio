@@ -846,14 +846,6 @@ describe('main suite 1', () => {
         })
 
         it('Should update BiDi browsingContext when performing switchToWindow in WebDriver Classic', async () => {
-            const t0 = Date.now()
-            const onCommand = (e: { command: string, body: unknown }) => console.log(`[PROBE] +${Date.now() - t0} command ${e.command} ${JSON.stringify(e.body)?.slice(0, 160)}`)
-            const onResult = (e: { command: string, result: unknown }) => console.log(`[PROBE] +${Date.now() - t0} result ${e.command} ${JSON.stringify(e.result)?.slice(0, 160)}`)
-            const onBidi = (e: { method: string, params: unknown }) => console.log(`[PROBE] +${Date.now() - t0} bidi ${e.method} ${JSON.stringify(e.params)?.slice(0, 200)}`)
-            browser.on('command', onCommand)
-            browser.on('result', onResult)
-            browser.on('bidiCommand', onBidi)
-            try {
             await closeAllWindowsButFirst()
             await browser.url('https://guinea-pig.webdriver.io/')
             await $('#newWindow').click()
@@ -863,34 +855,32 @@ describe('main suite 1', () => {
             const handles = await browser.getWindowHandles()
             await browser.switchToWindow(handles[1])
 
-            // Verify element text to ensure the browsing context has changed and can interact with elements
-            const el = await $('.page')
-            console.log(`[PROBE] elementId=${el.elementId}`)
-            try {
-                await expect(el).toHaveText('Second page!', { wait: 2000 })
-            } catch (e) {
-                console.log(`[PROBE] FAIL1 bidi-same-element=${await browser.execute((n: HTMLElement) => `${n.isConnected} ${n.ownerDocument.URL} ${n.textContent?.trim()}`, el).catch((x: Error) => 'ERR ' + x.message.slice(0, 120))}`)
-                const el2 = await $('.page')
-                console.log(`[PROBE] FAIL1 fresh-bidi id=${el2.elementId} text=${await el2.getText().catch((x: Error) => 'ERR ' + x.message.slice(0, 120))}`)
-                const c = await browser.findElement('css selector', '.page') as Record<string, string>
-                const cid = c['element-6066-11e4-a52f-4a5b58e2bb7c']
-                console.log(`[PROBE] FAIL1 classic id=${cid} text=${await browser.getElementText(cid).catch((x: Error) => 'ERR ' + x.message.slice(0, 120))}`)
-                console.log(`[PROBE] FAIL1 same-id-again text=${await browser.getElementText(el.elementId).catch((x: Error) => 'ERR ' + x.message.slice(0, 120))}`)
-                throw e
+            // PROBE: the first iteration is the original test; 9 more open a new tab the same way
+            const stats = { iterations: 0, unknownId: 0, getTextFailed: 0, unknownIdAndFailed: 0 }
+            for (let i = 0; i < 10; i++) {
+                if (i > 0) {
+                    await browser.switchToWindow(handles[0])
+                    await closeAllWindowsButFirst()
+                    await browser.url('https://guinea-pig.webdriver.io/')
+                    await $('#newWindow').click()
+                    await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 2)
+                    const next = await browser.getWindowHandles()
+                    await browser.switchToWindow(next[1])
+                }
+                const el = await $('.page')
+                const unknown = String(el.elementId).startsWith('f.UNKNOWN.')
+                const text = await browser.getElementText(el.elementId).catch((err: Error) => err)
+                const failed = typeof text !== 'string' || text !== 'Second page!'
+                stats.iterations++
+                stats.unknownId += unknown ? 1 : 0
+                stats.getTextFailed += failed ? 1 : 0
+                stats.unknownIdAndFailed += unknown && failed ? 1 : 0
+                if (unknown || failed) {
+                    console.log(`[PROBE] iteration ${i}: id=${el.elementId} text=${typeof text === 'string' ? text : JSON.stringify(text).slice(0, 120)}`)
+                }
             }
-            console.log('[PROBE] PASS')
-            } catch (err) {
-                browser.off('command', onCommand)
-                browser.off('result', onResult)
-                browser.off('bidiCommand', onBidi)
-                console.log(`[PROBE] FAIL handles=${(await browser.getWindowHandles()).join(',')} classic=${await browser.getWindowHandle()} classicUrl=${await browser.getUrl()} bidiUrl=${await browser.execute(() => location.href)}`)
-                console.log(`[PROBE] FAIL tree=${(await browser.browsingContextGetTree({})).contexts.map((c) => `${c.context}=${c.url}`).join(' | ')}`)
-                throw err
-            } finally {
-                browser.off('command', onCommand)
-                browser.off('result', onResult)
-                browser.off('bidiCommand', onBidi)
-            }
+            console.log(`[PROBE] STATS ${JSON.stringify(stats)} mapper=${process.env.PROBE_MAPPER || 'bundled'}`)
+            expect(stats.getTextFailed).toBe(0)
         })
 
         it('should see that content is no longer displayed when window is closed', async () => {
