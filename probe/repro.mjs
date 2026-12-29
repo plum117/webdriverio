@@ -16,6 +16,7 @@ import net from 'node:net'
 const { CHROME, CHROMEDRIVER, MAPPER } = process.env
 const RUNS = Number(process.argv[2] ?? 50)
 const POLL_MS = Number(process.env.POLL_MS ?? 0)
+const CSS_DELAY = Number(process.env.CSS_DELAY ?? 0)
 if (!CHROMEDRIVER) {
     console.error('Set CHROMEDRIVER (and CHROME if you do not use the default Chrome)')
     process.exit(1)
@@ -30,7 +31,16 @@ const server = http.createServer((req, res) => {
         return res.end('<!doctype html><title>start</title><a id="open" href="/two" target="_blank">open new tab</a>')
     }
     if (req.url === '/two') {
-        return res.end('<!doctype html><title>two</title><div class="page">Second page!</div>')
+        // CSS_DELAY: a stylesheet that comes late, and a script after `.page`. The
+        // script waits for the stylesheet, so DOMContentLoaded is late, but `.page`
+        // is already in the DOM.
+        return res.end(CSS_DELAY
+            ? '<!doctype html><title>two</title><link rel="stylesheet" href="/slow.css"><div class="page">Second page!</div><script>window.ran = true</script>'
+            : '<!doctype html><title>two</title><div class="page">Second page!</div>')
+    }
+    if (req.url === '/slow.css') {
+        res.setHeader('content-type', 'text/css')
+        return setTimeout(() => res.end('.page { color: green }'), CSS_DELAY)
     }
     res.statusCode = 404
     res.end()
@@ -45,7 +55,7 @@ const port = await new Promise((resolve) => {
         probe.close(() => resolve(free))
     })
 })
-const driverArgs = [`--port=${port}`, ...(MAPPER ? [`--bidi-mapper-path=${MAPPER}`] : [])]
+const driverArgs = [`--port=${port}`, ...(MAPPER ? [`--bidi-mapper-path=${MAPPER}`] : []), ...(process.env.CD_LOG ? ['--verbose', `--log-path=${process.env.CD_LOG}`] : [])]
 const driver = spawn(CHROMEDRIVER, driverArgs, { stdio: 'ignore' })
 const rest = async (method, path, body) => {
     const r = await fetch(`http://127.0.0.1:${port}${path}`, {
@@ -102,7 +112,7 @@ if (process.env.WITH_CLIENT_SETUP) {
 }
 const { result: { contexts: [{ context: first }] } } = await send('browsingContext.getTree', {})
 
-console.log(`Chrome ${session.capabilities.browserVersion}, ChromeDriver ${session.capabilities.chrome.chromedriverVersion.split(' ')[0]}, ${process.platform} ${process.arch}, headless, ${RUNS} runs${MAPPER ? `, BiDi Mapper from ${MAPPER}` : ''}\n`)
+console.log(`Chrome ${session.capabilities.browserVersion}, ChromeDriver ${session.capabilities.chrome.chromedriverVersion.split(' ')[0]}, ${process.platform} ${process.arch}, headless, ${RUNS} runs, CSS_DELAY=${CSS_DELAY}, CLICK=${process.env.CLICK || 'classic'}${MAPPER ? `, BiDi Mapper from ${MAPPER}` : ''}\n`)
 
 const counts = { runs: 0, unknown: 0, classicFailed: 0, classicFailedWithKnownFrame: 0 }
 const examples = []
@@ -111,7 +121,14 @@ for (let i = 0; i < RUNS; i++) {
     created.length = 0
     // WebDriver Classic click on the link, as a WebdriverIO `click()` does
     const [link] = (await send('browsingContext.locateNodes', { context: first, locator: { type: 'css', value: '#open' } })).result.nodes
-    await rest('POST', `/session/${sid}/element/${link.sharedId}/click`, {})
+    if (process.env.CLICK === 'bidi') {
+        // the same click with BiDi only
+        await send('input.performActions', { context: first, actions: [{ type: 'pointer', id: 'mouse', actions: [
+            { type: 'pointerMove', x: 0, y: 0, origin: { type: 'element', element: { sharedId: link.sharedId } } },
+            { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }] }] })
+    } else {
+        await rest('POST', `/session/${sid}/element/${link.sharedId}/click`, {})
+    }
     // the new tab: wait for its context, then find `.page` as soon as it is there
     let tab
     for (let t = 0; t < 400 && !tab; t++) {
@@ -119,6 +136,7 @@ for (let i = 0; i < RUNS; i++) {
         if (!tab) { await sleep(5) }
     }
     if (!tab) { throw new Error('the link opened no tab') }
+    // WebDriver Classic: make the new tab the current window, for step 6
     await rest('POST', `/session/${sid}/window`, { handle: tab })
     let node
     for (let t = 0; t < 400 && !node; t++) {

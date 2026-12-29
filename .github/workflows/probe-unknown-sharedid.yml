@@ -9,13 +9,13 @@ permissions:
 
 jobs:
   repro:
-    name: Repro (${{ matrix.mapper }}, job ${{ matrix.run }})
+    name: Repro (${{ matrix.mapper }}, ${{ matrix.click }} click)
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        mapper: ['bundled', 'control-17.0.2', 'fix-17.0.2']
-        run: [1, 2, 3, 4]
+        mapper: ['built-in', 'cd159-bundled', 'cd159-fix', 'cd159-fix-frametree']
+        click: ['classic', 'bidi']
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,10 +32,8 @@ jobs:
       - name: Repro
         shell: bash
         env:
-          WITH_CLIENT_SETUP: '1'
+          CSS_DELAY: '1000'
+          CLICK: ${{ matrix.click }}
         run: |
-          case "${{ matrix.mapper }}" in
-            control-17.0.2) export MAPPER="$PWD/probe/mapperTab-17.0.2.js" ;;
-            fix-17.0.2) export MAPPER="$PWD/probe/mapperTab-17.0.2-fix.js" ;;
-          esac
-          node probe/repro.mjs 150
+          if [ "${{ matrix.mapper }}" != built-in ]; then export MAPPER="$PWD/probe/mapperTab-${{ matrix.mapper }}.js"; fi
+          node probe/repro.mjs 50
