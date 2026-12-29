@@ -864,7 +864,20 @@ describe('main suite 1', () => {
             await browser.switchToWindow(handles[1])
 
             // Verify element text to ensure the browsing context has changed and can interact with elements
-            await expect($('.page')).toHaveText('Second page!')
+            const el = await $('.page')
+            console.log(`[PROBE] elementId=${el.elementId}`)
+            try {
+                await expect(el).toHaveText('Second page!', { wait: 2000 })
+            } catch (e) {
+                console.log(`[PROBE] FAIL1 bidi-same-element=${await browser.execute((n: HTMLElement) => `${n.isConnected} ${n.ownerDocument.URL} ${n.textContent?.trim()}`, el).catch((x: Error) => 'ERR ' + x.message.slice(0, 120))}`)
+                const el2 = await $('.page')
+                console.log(`[PROBE] FAIL1 fresh-bidi id=${el2.elementId} text=${await el2.getText().catch((x: Error) => 'ERR ' + x.message.slice(0, 120))}`)
+                const c = await browser.findElement('css selector', '.page') as Record<string, string>
+                const cid = c['element-6066-11e4-a52f-4a5b58e2bb7c']
+                console.log(`[PROBE] FAIL1 classic id=${cid} text=${await browser.getElementText(cid).catch((x: Error) => 'ERR ' + x.message.slice(0, 120))}`)
+                console.log(`[PROBE] FAIL1 same-id-again text=${await browser.getElementText(el.elementId).catch((x: Error) => 'ERR ' + x.message.slice(0, 120))}`)
+                throw e
+            }
             console.log('[PROBE] PASS')
             } catch (err) {
                 browser.off('command', onCommand)
