@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mapper: ['control-17.0.2', 'fix-17.0.2']
+        mapper: ['cd159-bundled', 'cd159-fix']
         run: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     runs-on: windows-latest
     steps:
@@ -42,7 +42,7 @@ jobs:
         shell: bash
         env:
           PROBE_CHROME: '159.0.8154.112'
-          PROBE_MAPPER: ${{ github.workspace }}\probe\mapperTab-17.0.2${{ matrix.mapper == 'fix-17.0.2' && '-fix' || '' }}.js
+          PROBE_MAPPER: ${{ github.workspace }}\probe\mapperTab-${{ matrix.mapper }}.js
         run: pnpm run test:e2e:testrunner
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
